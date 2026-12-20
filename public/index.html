@@ -1,19 +1,64 @@
-<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Techink</title>
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Techink</title>
 <style>body{font:16px system-ui;max-width:640px;margin:40px auto;padding:0 16px;background:#0f1115;color:#e8e8ea}
+label{display:block;margin-top:8px;font-size:14px;color:#b8b8bd}
 input,textarea,button{width:100%;box-sizing:border-box;padding:10px;margin:4px 0;border-radius:6px;border:1px solid #333;background:#1a1d24;color:inherit;font:inherit}
-button{background:#6c5ce7;border:0;cursor:pointer}.p{background:#1a1d24;padding:12px;border-radius:8px;margin:10px 0}
-.p button{width:auto;background:#333;padding:4px 10px}#s{padding:8px;border-radius:6px}.ok{background:#14532d}.bad{background:#7f1d1d}</style>
-<h1>Techink</h1><div id=s></div>
-<form id=f><input id=t placeholder=Title required><textarea id=b placeholder="Write something..."></textarea><button>Post</button></form><div id=l></div>
+button{background:#4f3fd0;border:0;cursor:pointer}button:disabled{opacity:.6;cursor:progress}
+.p{background:#1a1d24;padding:12px;border-radius:8px;margin:10px 0}.p p{white-space:pre-wrap;overflow-wrap:anywhere}.p b{overflow-wrap:anywhere}
+.p button{width:auto;background:#333;padding:4px 10px}#s,#e{padding:8px;border-radius:6px;margin:4px 0}#s:empty,#e:empty{display:none}
+.ok{background:#14532d}.bad,#e{background:#7f1d1d}.pending{background:#333}</style>
+<h1>Techink</h1><div id=s class=pending role=status>Checking database…</div>
+<form id=f><label for=t>Title</label><input id=t name=title maxlength=200 required>
+<label for=b>Body</label><textarea id=b name=body maxlength=10000 placeholder="Write something..."></textarea>
+<button id=sub>Post</button></form><div id=e role=alert></div><div id=l aria-live=polite></div>
 <script>
 const $=i=>document.getElementById(i);
-async function load(){const st=await (await fetch('/api/status')).json();
-$('s').className=st.connected?'ok':'bad';$('s').textContent=st.connected?'MongoDB connected':'MongoDB: '+st.error;
-if(!st.connected){$('l').innerHTML='';return}
-const ps=await (await fetch('/api/posts')).json();
-$('l').innerHTML='';ps.forEach(p=>{const d=document.createElement('div');d.className='p';
-d.innerHTML='<b></b><p></p>';d.children[0].textContent=p.title;d.children[1].textContent=p.body;
-const x=document.createElement('button');x.textContent='Delete';x.onclick=async()=>{await fetch('/api/posts/'+p._id,{method:'DELETE'});load()};d.append(x);$('l').append(d)})}
-$('f').onsubmit=async e=>{e.preventDefault();const r=await fetch('/api/posts',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({title:$('t').value,body:$('b').value})});if(r.ok){$('f').reset();load()}};
-load();setInterval(()=>{if($('s').className=='bad')load()},4000);
+let connected=false;
+async function api(url,opts){
+  const r=await fetch(url,opts);let data=null;
+  try{data=await r.json()}catch{}
+  if(!r.ok)throw new Error((data&&data.error)||'Request failed ('+r.status+')');
+  return data;
+}
+const showError=msg=>{$('e').textContent=msg||''};
+async function refreshStatus(){
+  let st;
+  try{st=await api('/api/status')}catch{st={connected:false,error:'Server unreachable'}}
+  $('s').className=st.connected?'ok':'bad';
+  $('s').textContent=st.connected?'MongoDB connected':'MongoDB: '+st.error;
+  const was=connected;connected=st.connected;
+  if(!connected)$('l').replaceChildren();
+  else if(!was){showError();await loadPosts()}
+}
+async function loadPosts(){
+  try{
+    const ps=await api('/api/posts');
+    $('l').replaceChildren(...ps.map(renderPost));
+  }catch(err){showError('Could not load posts: '+err.message)}
+}
+function renderPost(p){
+  const d=document.createElement('article');d.className='p';
+  const t=document.createElement('b');t.textContent=String(p.title);
+  const b=document.createElement('p');b.textContent=String(p.body??'');
+  const x=document.createElement('button');x.type='button';x.textContent='Delete';
+  x.setAttribute('aria-label','Delete post: '+p.title);
+  x.onclick=async()=>{
+    if(!confirm('Delete "'+p.title+'"?'))return;
+    x.disabled=true;showError();
+    try{await api('/api/posts/'+encodeURIComponent(p._id),{method:'DELETE'});await loadPosts()}
+    catch(err){showError('Could not delete post: '+err.message);x.disabled=false}
+  };
+  d.append(t,b,x);return d;
+}
+$('f').onsubmit=async e=>{
+  e.preventDefault();showError();
+  const title=$('t').value.trim(),body=$('b').value.trim();
+  if(!title){showError('Title is required');$('t').focus();return}
+  $('sub').disabled=true;
+  try{
+    await api('/api/posts',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({title,body})});
+    $('f').reset();await loadPosts();
+  }catch(err){showError('Could not save post: '+err.message);refreshStatus()}
+  finally{$('sub').disabled=false}
+};
+refreshStatus();setInterval(refreshStatus,5000);
 </script>
