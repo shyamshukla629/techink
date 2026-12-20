@@ -1,0 +1,19 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Techink</title>
+<style>body{font:16px system-ui;max-width:640px;margin:40px auto;padding:0 16px;background:#0f1115;color:#e8e8ea}
+input,textarea,button{width:100%;box-sizing:border-box;padding:10px;margin:4px 0;border-radius:6px;border:1px solid #333;background:#1a1d24;color:inherit;font:inherit}
+button{background:#6c5ce7;border:0;cursor:pointer}.p{background:#1a1d24;padding:12px;border-radius:8px;margin:10px 0}
+.p button{width:auto;background:#333;padding:4px 10px}#s{padding:8px;border-radius:6px}.ok{background:#14532d}.bad{background:#7f1d1d}</style>
+<h1>Techink</h1><div id=s></div>
+<form id=f><input id=t placeholder=Title required><textarea id=b placeholder="Write something..."></textarea><button>Post</button></form><div id=l></div>
+<script>
+const $=i=>document.getElementById(i);
+async function load(){const st=await (await fetch('/api/status')).json();
+$('s').className=st.connected?'ok':'bad';$('s').textContent=st.connected?'MongoDB connected':'MongoDB: '+st.error;
+if(!st.connected){$('l').innerHTML='';return}
+const ps=await (await fetch('/api/posts')).json();
+$('l').innerHTML='';ps.forEach(p=>{const d=document.createElement('div');d.className='p';
+d.innerHTML='<b></b><p></p>';d.children[0].textContent=p.title;d.children[1].textContent=p.body;
+const x=document.createElement('button');x.textContent='Delete';x.onclick=async()=>{await fetch('/api/posts/'+p._id,{method:'DELETE'});load()};d.append(x);$('l').append(d)})}
+$('f').onsubmit=async e=>{e.preventDefault();const r=await fetch('/api/posts',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({title:$('t').value,body:$('b').value})});if(r.ok){$('f').reset();load()}};
+load();setInterval(()=>{if($('s').className=='bad')load()},4000);
+</script>
