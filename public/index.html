@@ -27,7 +27,7 @@ async function refreshStatus(){
   $('s').textContent=st.connected?'MongoDB connected':'MongoDB: '+st.error;
   const was=connected;connected=st.connected;
   if(!connected)$('l').replaceChildren();
-  else if(!was)await loadPosts();
+  else if(!was){showError();await loadPosts()}
 }
 async function loadPosts(){
   try{
